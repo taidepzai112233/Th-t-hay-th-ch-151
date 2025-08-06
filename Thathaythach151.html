@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Thật Hay Thách Online</title>
+<style>
+  body { font-family: Arial; background: #f5f5f5; text-align: center; }
+  #roomSection, #joinSection, #gameSection, #playSection { 
+    margin: 20px auto; padding: 20px; background: #fff; 
+    width: 350px; border-radius: 10px; box-shadow: 0 0 8px #ccc; 
+  }
+  button { padding: 10px 15px; margin: 5px; font-size: 16px; cursor: pointer; }
+  input { padding: 8px; width: 80%; }
+</style>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<h1>🎮 Thật Hay Thách Online</h1>
+
+<!-- Tạo phòng -->
+<div id="roomSection">
+  <h2>Tạo phòng</h2>
+  <input type="text" id="playerName" placeholder="Nhập tên của bạn"><br>
+  <button onclick="createRoom()">Tạo phòng</button>
+  <p id="roomCode"></p>
+</div>
+
+<!-- Vào phòng -->
+<div id="joinSection">
+  <h2>Vào phòng</h2>
+  <input type="text" id="joinName" placeholder="Tên của bạn"><br>
+  <input type="text" id="joinCode" placeholder="Mã phòng"><br>
+  <button onclick="joinRoom()">Vào phòng</button>
+</div>
+
+<!-- Danh sách người chơi -->
+<div id="gameSection" style="display:none;">
+  <h2>Phòng: <span id="showRoomCode"></span></h2>
+  <h3>Danh sách người chơi</h3>
+  <ul id="playerList"></ul>
+  <button id="startBtn" style="display:none;" onclick="startPlay()">Bắt đầu chơi</button>
+</div>
+
+<!-- Khu vực chơi -->
+<div id="playSection" style="display:none;">
+  <h2>Bắt đầu Sù Sì!</h2>
+  <p id="turnInfo">Mỗi người chọn kéo, búa, bao</p>
+</div>
+
+<script>
+  // 🔹 Firebase config - bạn thay bằng config thật từ Firebase console
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let currentRoom = null;
+  let playerName = "";
+  let isHost = false;
+
+  // Tạo mã phòng
+  function generateCode() {
+    return Math.random().toString(36).substring(2, 8).toUpperCase();
+  }
+
+  // Chủ phòng tạo phòng
+  function createRoom() {
+    playerName = document.getElementById("playerName").value;
+    if (!playerName) return alert("Nhập tên trước!");
+
+    const code = generateCode();
+    currentRoom = code;
+    isHost = true;
+
+    db.ref("rooms/" + code).set({
+      players: { [playerName]: true },
+      status: "waiting"
+    });
+
+    document.getElementById("roomCode").innerText = "Mã phòng của bạn: " + code;
+    enterRoom(code);
+  }
+
+  // Người chơi vào phòng
+  function joinRoom() {
+    playerName = document.getElementById("joinName").value;
+    const code = document.getElementById("joinCode").value.toUpperCase();
+    if (!playerName || !code) return alert("Điền đầy đủ thông tin!");
+
+    const roomRef = db.ref("rooms/" + code + "/players");
+    roomRef.once("value", snapshot => {
+      const players = snapshot.val() || {};
+      const count = Object.keys(players).length;
+
+      if (count >= 10) return alert("Phòng đã đủ 10 người!");
+
+      roomRef.update({ [playerName]: true });
+      currentRoom = code;
+      enterRoom(code);
+    });
+  }
+
+  // Vào giao diện phòng
+  function enterRoom(code) {
+    document.getElementById("gameSection").style.display = "block";
+    document.getElementById("roomSection").style.display = "none";
+    document.getElementById("joinSection").style.display = "none";
+    document.getElementById("showRoomCode").innerText = code;
+
+    const playerList = document.getElementById("playerList");
+    const roomRef = db.ref("rooms/" + code + "/players");
+
+    roomRef.on("value", snapshot => {
+      playerList.innerHTML = "";
+      snapshot.forEach(child => {
+        const li = document.createElement("li");
+        li.innerText = child.key;
+        playerList.appendChild(li);
+      });
+    });
+
+    // Nếu là chủ phòng thì hiện nút Bắt đầu
+    if (isHost) {
+      document.getElementById("startBtn").style.display = "block";
+    }
+
+    // Lắng nghe trạng thái bắt đầu chơi
+    db.ref("rooms/" + code + "/status").on("value", snap => {
+      if (snap.val() === "playing") {
+        startPlay();
+      }
+    });
+  }
+
+  // Chủ phòng bấm nút bắt đầu
+  function startPlay() {
+    if (isHost) {
+      db.ref("rooms/" + currentRoom).update({ status: "playing" });
+    }
+    document.getElementById("playSection").style.display = "block";
+    document.getElementById("gameSection").style.display = "none";
+  }
+</script>
+
+</body>
+</html>
